@@ -1,0 +1,84 @@
+%% CQRS Microservice Architecture (Mermaid)
+%% Render with: npx @mermaid-js/mermaid-cli -i diagrams/cqrs-architecture.mmd -o diagrams/cqrs-architecture.svg
+
+flowchart LR
+  %% Clients and Edge
+  subgraph clients[Clients]
+    U[User / UI]
+    EXT[External Service]
+  end
+
+  GW[API Gateway / Ingress]
+  U -->|HTTP / gRPC| GW
+  EXT -->|Webhooks / APIs| GW
+
+  %% Command Side
+  subgraph command_side[Command Side]
+    CMD_API[Command API]
+    CH[Command Handler]
+    AGG[Aggregate Root]
+    WDB[(Write Database)]
+    OUTBOX[(Outbox Table)]
+    ES[(Event Store)]
+    PM[Saga / Process Manager]
+  end
+
+  %% Query Side
+  subgraph query_side[Query Side]
+    QRY_API[Query API]
+    PROJ[Projector / Read Model Updater]
+    RDB[(Read Database)]
+    CACHE[(Cache / CDN)]
+  end
+
+  %% Messaging & Infra
+  MB[(Message Broker)]
+
+  %% Observability
+  subgraph obs[Observability]
+    LOGS[[Logs]]
+    METRICS[[Metrics]]
+    TRACE[[Tracing]]
+  end
+
+  %% Edge routes
+  GW --> CMD_API
+  GW --> QRY_API
+
+  %% Command flow
+  CMD_API --> CH --> AGG --> WDB
+  AGG -->|Append Domain Events| ES
+  CH --> OUTBOX
+  OUTBOX -->|Publish| MB
+  PM <-.-> MB
+  PM --> CMD_API
+
+  %% Projection / Read side
+  ES --> PROJ
+  MB --> PROJ
+  PROJ --> RDB
+  QRY_API --> RDB
+  QRY_API --> CACHE
+
+  %% External integrations
+  MB --> EXT
+  EXT --> MB
+
+  %% Observability taps (dotted)
+  CMD_API -.-> LOGS
+  QRY_API -.-> LOGS
+  MB -.-> METRICS
+  ES -.-> METRICS
+  GW -.-> TRACE
+
+  %% Styling
+  classDef store fill:#eef,stroke:#336,stroke-width:1px;
+  classDef comp fill:#efe,stroke:#363,stroke-width:1px;
+  classDef infra fill:#ffe,stroke:#663,stroke-width:1px;
+  classDef obs fill:#f5f5f5,stroke:#888,stroke-dasharray: 4 2;
+
+  class WDB,ES,RDB,CACHE,OUTBOX,MB store
+  class CMD_API,CH,AGG,QRY_API,PROJ,PM comp
+  class GW infra
+  class LOGS,METRICS,TRACE obs
+

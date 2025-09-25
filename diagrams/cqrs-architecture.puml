@@ -1,0 +1,80 @@
+@startuml CQRS_Microservice
+title CQRS Microservice Architecture
+skinparam monochrome false
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  StereotypeFontStyle bold
+}
+
+package "Clients" {
+  actor User as U
+  rectangle "External Service" as EXT <<external>>
+}
+
+rectangle "API Gateway / Ingress" as GW <<infra>>
+
+package "Command Side" {
+  rectangle "Command API" as CMD_API
+  rectangle "Command Handler" as CH
+  rectangle "Aggregate Root" as AGG
+  database "Write DB" as WDB
+  database "Event Store" as ES
+  database "Outbox" as OUTBOX
+  rectangle "Saga / Process Manager" as PM
+}
+
+package "Query Side" {
+  rectangle "Query API" as QRY_API
+  rectangle "Projector / Read Model Updater" as PROJ
+  database "Read DB" as RDB
+  rectangle "Cache / CDN" as CACHE
+}
+
+database "Message Broker" as MB
+
+package "Observability" {
+  collections Logs as LOGS
+  collections Metrics as METRICS
+  collections Tracing as TRACE
+}
+
+U --> GW : HTTP / gRPC
+EXT --> GW : Webhooks / APIs
+
+GW --> CMD_API
+GW --> QRY_API
+
+CMD_API --> CH
+CH --> AGG
+AGG --> WDB : write
+AGG --> ES : append events
+CH --> OUTBOX
+OUTBOX --> MB : publish
+PM <..> MB
+PM --> CMD_API : orchestrate commands
+
+ES --> PROJ
+MB --> PROJ
+PROJ --> RDB
+QRY_API --> RDB
+QRY_API --> CACHE
+
+MB --> EXT
+EXT --> MB
+
+CMD_API ..> LOGS
+QRY_API ..> LOGS
+MB ..> METRICS
+ES ..> METRICS
+GW ..> TRACE
+
+legend right
+  |= Element |= Meaning |
+  | rectangle | Service / Component |
+  | database  | Persistent Store |
+  | actor     | Human Client |
+  | ..>       | Observability tap |
+endlegend
+
+@enduml
